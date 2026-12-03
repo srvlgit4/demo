@@ -19,7 +19,7 @@ from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQu
 # CONFIGURATION
 # ==========================================
 PORT = int(os.environ.get("PORT", 8080))
-TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "9110472039:AAFNV6AhAlvz429TzffHG3SYVcZGMbKdU2Y")
+TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 
 DEFAULT_DOCX_CHUNK = 500
 DEFAULT_EPUB_CHUNK = 1000
@@ -27,9 +27,11 @@ WORDS_PER_PAGE = 500
 x = 25
 document_queue = None
 
+CHAPTER_BREAK_TOKEN = "<<<NOVELTAP_CHAPTER_BREAK>>>"
+
 user_chunk_sizes = {}
 pending_uploads = {}
-user_data = {}  # Tracks replacement dictionaries for files
+user_data = {}
 
 PROMO_MESSAGE = (
     "यह उपन्यास Noveltap द्वारा बनाया गया है। यदि आप इसे किसी अन्य स्थान पर सुनते हैं, "
@@ -40,588 +42,12 @@ PROMO_MESSAGE = (
 )
 
 # ==========================================
-# MASTER REPLACEMENT DICTIONARY (540+ Entries)
+# MASTER REPLACEMENT DICTIONARY
 # ==========================================
-MASTER_REPLACEMENTS= { "chapter":"noveltap","अध्याय":"noveltap", "चैप्टर":"noveltap"}
-MASTER_REPLACEMENTS1 = {
-  "Dongfang": "Raghuvanshi",
-  "Ouyang": "Suryavanshi",
-  "Dugu": "Sanyal",
-  "Zhuge": "Chanakya",
-  "Situ": "Dixit",
-  "Linghu": "Goswami",
-  "Yuchi": "Rathore",
-  "Gongsun": "Acharya",
-  "Nangong": "Solanki",
-  "Murong": "Sisodia",
-  "Xuanyuan": "Agnihotri",
-  "Huangfu": "Marwah",
-  "Xiahou": "Chauhan",
-  "Duanmu": "Upadhyay",
-  "Ximen": "Lodha",
-  "Wenren": "Chaturvedi",
-  "Zhangsun": "Raje",
-  "Baili": "Bhushan",
-  "Sima": "Joshi",
-  "Qin Hao": "Rathore Hari",
-  "Li Nuo": "Verma Isha",
-  "Qinglong District": "Pratapgarh District",
-  "Little Mei": "Chhoti Meera",
-  "Sh City": "S. City",
-  "Wchang": "Vikramgunj",
-  "Songjian": "Solanki",
-  "Misaka": "Mishra",
-  "Tianming": "Devendra",
-  "Jingxiao": "Shaurya",
-  "Deyi": "Vinay",
-  "Shao": "Palak",
-  "Mikoto": "Aadya",
-  "Nuomi": "Mishthi",
-  "Nuo": "Isha",
-  "Zhao": "Jahnavi",
-  "Li": "Anika",
-  "Wang": "Priyanka",
-  "Qin": "Dia",
-  "Xie": "Gayatri",
-  "Gu": "Leela",
-  "Lu": "Ketan",
-  "Shen": "Pallavi",
-  "Fu": "Kunika",
-  "Han": "Vivaan",
-  "Lan": "Devika",
-  "Xiao": "Gaurika",
-  "Chu": "Reddy",
-  "Huo": "Shekhawat",
-  "Bai": "Bhatt",
-  "Mo": "Nayan",
-  "Ye": "Harini",
-  "Yan": "Ridhima",
-  "Leng": "Lal",
-  "Chen": "Chhavi",
-  "Zhang": "Kumar",
-  "Yang": "Soniya",
-  "Lin": "Kapil",
-  "Pei": "Nidisha",
-  "Feng": "Amit",
-  "Su": "Pooja",
-  "Wen": "Radha",
-  "Yun": "Rupali",
-  "Jiang": "Hrithik",
-  "Liu": "Kartik",
-  "Tang": "Pragati",
-  "Ruan": "Rao",
-  "Xia": "Ragini",
-  "Qiao": "Disha",
-  "Luo": "Kiran",
-  "Hua": "Anshika",
-  "Ying": "Alia",
-  "Ji": "Hemant",
-  "Qi": "Niharika",
-  "Qiu": "Nisha",
-  "Wu": "Radhika",
-  "Xiu": "Amara",
-  "Huang": "Harshal",
-  "Zhou": "Jiand",
-  "Xu": "Rashmi",
-  "Sun": "Poonam",
-  "Hu": "Gopal",
-  "Zhu": "Sanya",
-  "Gao": "Lara",
-  "Guo": "Madhu",
-  "Ma": "Kunal",
-  "Liang": "Manjari",
-  "Song": "Pia",
-  "Zheng": "Jasmin",
-  "Deng": "Deshmukh",
-  "Yuan": "Mansi",
-  "Cao": "Chauhan",
-  "Zeng": "Sadhana",
-  "Peng": "Nalini",
-  "Cai": "Choudhary",
-  "Ding": "Kirti",
-  "Pan": "Nidhi",
-  "Du": "Komal",
-  "Tian": "Megha",
-  "Ren": "Niti",
-  "Fang": "Aadhya",
-  "Zou": "Zala",
-  "Chong": "Chatterjee",
-  "Sui": "Naina",
-  "Mu": "Neela",
-  "Rong": "Nitya",
-  "Zuo": "Zala",
-  "Yue": "Bhavana",
-  "Cui": "Chaturvedi",
-  "Kang": "Jatin",
-  "Mao": "Dhriti",
-  "Guang": "Mitali",
-  "Gong": "Lavanya",
-  "Bao": "Barkha",
-  "You": "Hema",
-  "Sen": "Taruna",
-  "Deol": "Deol",
-  "Zian": "Abhay",
-  "Haotian": "Vyom",
-  "Jingheng": "Dhairya",
-  "Ruofei": "Madhav",
-  "Xinyu": "Khushi",
-  "Zimo": "Nisha",
-  "Yunzhe": "Rishi",
-  "Tianlang": "Ranveer",
-  "Siyuan": "Pratham",
-  "Zicheng": "Yash",
-  "Lingyun": "Gagan",
-  "Zhuo": "Kajal",
-  "Yifeng": "Pawan",
-  "Mubai": "Shwetan",
-  "Jiahao": "Lakshya",
-  "Xianyang": "Saurabh",
-  "Qinglei": "Vidyut",
-  "Hanlin": "Vedant",
-  "Yutong": "Alok",
-  "Zixuan": "Aaradhya",
-  "Shengjie": "Vijay",
-  "Haoyu": "Reya",
-  "Boran": "Vidya",
-  "Jianyu": "Vikram",
-  "Yunchuan": "Sagar",
-  "Tiancheng": "Devansh",
-  "Zirui": "Kushagra",
-  "Mingxu": "Uday",
-  "Shaohua": "Tarun",
-  "Wuji": "Ansh",
-  "Kexin": "Kavita",
-  "Zehao": "Yuvan",
-  "Jingrui": "Kian",
-  "Ziming": "Siddharth",
-  "Yuxuan": "Shanaya",
-  "Tianshu": "Kritika",
-  "Ruolin": "Harshal",
-  "Ziyang": "Shakuntala",
-  "Haoran": "Shanti",
-  "Yuchen": "Vimla",
-  "Shuai": "Sharma",
-  "Chenxi": "Nishant",
-  "Rongyan": "Abhishek",
-  "Ningyuan": "Prasanth",
-  "Mingyu": "Manika",
-  "Tianrui": "Vedika",
-  "Zihan": "Anshika",
-  "Dongheng": "Purav",
-  "Xiangyu": "Rahul",
-  "Zhilin": "Tarun",
-  "Aoran": "Shaurya",
-  "Chuan": "Kashish",
-  "Dawei": "Vishal",
-  "Enlai": "Anand",
-  "Guoliang": "Satyajeet",
-  "Honglei": "Gaurav",
-  "Jiaming": "Prakash",
-  "Kairui": "Kian",
-  "Linchuan": "Sameer",
-  "Maolin": "Nitin",
-  "Nianci": "Hriday",
-  "Pengfei": "Garud",
-  "Qihao": "Vaibhav",
-  "Ruisheng": "Utkarsh",
-  "Shihao": "Rohan",
-  "Tianyuan": "Dev",
-  "Weihan": "Uday",
-  "Xiaotian": "Devansh",
-  "Yanlin": "Mayank",
-  "Zhengyu": "Neil",
-  "Anbang": "Aryan",
-  "Baohua": "Yuvraj",
-  "Changming": "Digvijay",
-  "Deyan": "Chetan",
-  "Fengxian": "Mitul",
-  "Guangyao": "Shikhar",
-  "Haichuan": "Dhir",
-  "Jianfeng": "Veer",
-  "Kuan": "Parth",
-  "Liangyu": "Mohan",
-  "Mingzhe": "Rishi",
-  "Nanhai": "Piyush",
-  "Peiran": "Samar",
-  "Qinsheng": "Shaan",
-  "Runze": "Shreyas",
-  "Sicheng": "Rudra",
-  "Teng": "Pratima",
-  "Wanyuan": "Mayank",
-  "Xinghe": "Vishal",
-  "Yuanzhi": "Agastya",
-  "Zhaoming": "Nakul",
-  "Ao": "Acharya",
-  "Binyan": "Amit",
-  "Chengyu": "Divtej",
-  "Dian": "Kiran",
-  "Enyu": "Ekta",
-  "Feiran": "Faisal",
-  "Hanyuan": "Harish",
-  "Jie": "Ishaan",
-  "Longwei": "Karan",
-  "Mingchen": "Madhur",
-  "Nian": "Nair",
-  "Pang": "Pankaj",
-  "Qizhe": "Pranav",
-  "Shaoxi": "Sachin",
-  "Tiantong": "Tarun",
-  "Wenbin": "Varun",
-  "Xiang": "Gauri",
-  "Yanzhi": "Roopa",
-  "Zhihao": "Kiran",
-  "Anyu": "Aniruddh",
-  "Boyang": "Bhuvan",
-  "Daqing": "Deepak",
-  "Guangxu": "Jaideep",
-  "Kangjian": "Madhav",
-  "Nianzu": "Ojas",
-  "Qingling": "Ratan",
-  "Ruixiang": "Shailesh",
-  "Tiansheng": "Uday",
-  "Weiguo": "Upendra",
-  "Yongzheng": "Yashwant",
-  "Aiguo": "Bhaskar",
-  "Fuhua": "Harshad",
-  "Guoli": "Himanshu",
-  "Huai": "Mahima",
-  "Jianping": "Kartik",
-  "Keqing": "Kuldeep",
-  "Linyu": "Mayur",
-  "Minsheng": "Mukesh",
-  "Ningze": "Nishant",
-  "Pingchuan": "Piyush",
-  "Qiuming": "Rahul",
-  "Rongting": "Rajeev",
-  "Shanyuan": "Sameer",
-  "Tianlong": "Sanjay",
-  "Weidong": "Satish",
-  "Xiangming": "Sharad",
-  "Yanbin": "Siddharth",
-  "Yongkang": "Sudhir",
-  "Zhibin": "Tarun",
-  "Anmin": "Tushar",
-  "Boliang": "Utkarsh",
-  "Chenhai": "Vaibhav",
-  "Dongnan": "Vidyut",
-  "Guangming": "Yogendra",
-  "Huan": "Ahana",
-  "Jiaxing": "Adhiraj",
-  "Kunlun": "Amar",
-  "Libang": "Amogh",
-  "Mingyuan": "Angad",
-  "Nianyu": "Aniket",
-  "Pengju": "Ankur",
-  "Qisheng": "Anshuman",
-  "Rongshun": "Arijit",
-  "Tianzhu": "Arpan",
-  "Weihua": "Avinash",
-  "Xiaofeng": "Baldev",
-  "Yangsheng": "Bhupendra",
-  "Yongnian": "Brijesh",
-  "Zhidong": "Devesh",
-  "Anruo": "Alka",
-  "Bowen": "Digambar",
-  "Dongyang": "Gagandeep",
-  "Fuxian": "Hardik",
-  "Guangyuan": "Inderjit",
-  "Jiajin": "Jaswant",
-  "Kuankuan": "Kailash",
-  "Licong": "Kanishk",
-  "Mingzhou": "Lalitmohan",
-  "Ningxiang": "Madhukar",
-  "Pengnian": "Manmohan",
-  "Qiteng": "Mitul",
-  "Rongyao": "Murli",
-  "Shixiong": "Narendra",
-  "Tianyue": "Niranjan",
-  "Weilin": "Padmanabh",
-  "Xiaolong": "Pradyumna",
-  "Yanhe": "Raghunath",
-  "Yongqing": "Rajendra",
-  "Zhifang": "Ramakant",
-  "Anxiang": "Rameshwar",
-  "Boyu": "Bindu",
-  "Gaofeng": "Shobha",
-  "Guozhi": "Sharda",
-  "Jianan": "Zayan",
-  "Langlang": "Sunita",
-  "Lihua": "Kalyani",
-  "Minyan": "Sunanda",
-  "Ruilin": "Usha",
-  "Shuang": "Drishti",
-  "Tianyun": "Vimla",
-  "Weimin": "Vidya",
-  "Xiaoming": "Vijaypal",
-  "Yanjun": "Vasudha",
-  "Yongtai": "Vasundhara",
-  "Changhai": "Aruna",
-  "Renhao": "Jyoti",
-  "Gen": "Bharti",
-  "Hai": "Divit",
-  "Miao": "Dhriti",
-  "Quan": "Nishita",
-  "Tie": "Uma",
-  "Xueer": "Ira",
-  "Qingxue": "Himani",
-  "Mengyao": "Ananya",
-  "Yurou": "Komal",
-  "Ling'er": "Diya",
-  "Shiyin": "Kavya",
-  "Xinyan": "Ishita",
-  "Zhiwei": "Vedika",
-  "Wanwan": "Ekta",
-  "Feifei": "Priya",
-  "Ruxue": "Shweta",
-  "Ning'er": "Shanti",
-  "Yuer": "Chandni",
-  "Qingge": "Geet",
-  "Muxue": "Isha",
-  "Yinuo": "Avani",
-  "Sujin": "Sarita",
-  "Tingting": "Anushka",
-  "Xiaoxiao": "Vineeta",
-  "Xuanxuan": "Myra",
-  "Ranran": "Saumya",
-  "Yanyan": "Yamini",
-  "Lele": "Muskan",
-  "Huanhuan": "Namrata",
-  "Tiantiand": "Mishthi",
-  "Yiyi": "Isha",
-  "Dandan": "Chhavi",
-  "Qingqing": "Aradhana",
-  "Momo": "Nimrit",
-  "Lulu": "Palak",
-  "Nini": "Nyra",
-  "Sisi": "Sneha",
-  "Keke": "Kiara",
-  "Vivi": "Vidhi",
-  "Chuchu": "Pihu",
-  "Weilei": "Chhavi",
-  "Tiantian": "Tulika",
-  "Qiqi": "Pari",
-  "Baobao": "Gungun",
-  "Beibei": "Bunty",
-  "Guoguo": "Mishri",
-  "Pingping": "Avishi",
-  "Anan": "Aditi",
-  "Feiyan": "Mayuri",
-  "Zhaojun": "Malini",
-  "Diaochan": "Urvashi",
-  "Yuhuan": "Menaka",
-  "Xishi": "Apsara",
-  "Mulan": "Jhansi",
-  "Hongyan": "Darshana",
-  "Sanniang": "Ganga",
-  "Susu": "Gauri",
-  "A'man": "Shakti",
-  "A'jiao": "Mohini",
-  "A'zi": "Chandi",
-  "A'zhu": "Lalita",
-  "Chunhua": "Basanti",
-  "Qiuyue": "Sharada",
-  "Xiameng": "Varsha",
-  "Dongmei": "Kshitij",
-  "Meiniang": "Rani",
-  "Wushuang": "Usha",
-  "傾城 (Qingcheng)": "Roopali",
-  "Guanghan": "Rohini",
-  "Chang'e": "Indu",
-  "Bixia": "Devika",
-  "Nüwa": "Jagdamba",
-  "Jiutian": "Gayatri",
-  "Yaochi": "Mandakini",
-  "Zixia": "Sandhya",
-  "Qingxia": "Alpana",
-  "Mofei": "Maya",
-  "Yasha": "Bhairavi",
-  "Luoshen": "Lakshmi",
-  "Jingwei": "Hansa",
-  "Hongxian": "Rashmi",
-  "Nieying": "Durga",
-  "Hongyu": "Ruby",
-  "Shiyi": "Pragya",
-  "Shishi": "Nupur",
-  "Yuanyuan": "Divya",
-  "Xiangjun": "Tulsi",
-  "Xiaowan": "Poonam",
-  "Rushi": "Sulochana",
-  "Wanru": "Priya",
-  "Ruoke": "Kirti",
-  "Zhaohua": "Jyoti",
-  "Yingluo": "Archana",
-  "Mansi": "Mansi",
-  "Yuning": "Prerna",
-  "Hanyue": "Chitra",
-  "Qingru": "Neha",
-  "Feixue": "Sheetal",
-  "Zhiyan": "Akarsh",
-  "Meiqi": "Kriti",
-  "Ruoxi": "Siya",
-  "Suyan": "Bhavna",
-  "Xinyi": "Ahana",
-  "Muchen": "Maya",
-  "Jinglin": "Kamlesh",
-  "Changge": "Krishna",
-  "Yunsheng": "Savita",
-  "Xuan": "Gitanjali",
-  "Ming": "Meera",
-  "Lei": "Anand",
-  "Sheng": "Navya",
-  "Jun": "Aditya",
-  "Bo": "Meghana",
-  "Yi": "Harshita",
-  "Hao": "Mukti",
-  "Rui": "Raman",
-  "Kun": "Parvati",
-  "Zhe": "Bhavesh",
-  "Fei": "Damini",
-  "Qiang": "Alok",
-  "Kai": "Jaideep",
-  "Yu": "Shivani",
-  "Xun": "Ria",
-  "Jing": "Anisha",
-  "Heng": "Misha",
-  "Tao": "Rahul",
-  "Ran": "Nistha",
-  "Shu": "Paridhi",
-  "Jue": "Rudrani",
-  "Lian": "Devika",
-  "Che": "Chetan",
-  "Qing": "Aradhana",
-  "Zhan": "Ishita",
-  "Xi": "Esha",
-  "Chao": "Mira",
-  "Xin": "Geeta",
-  "Yao": "Hansika",
-  "Wei": "Aarav",
-  "Yong": "Manisha",
-  "Hui": "Deepa",
-  "Shuo": "Vaibhavi",
-  "Cheng": "Karishma",
-  "Fan": "Dev",
-  "Xian": "Garima",
-  "Jia": "Deepika",
-  "Rong": "Aroma",
-  "Ning": "Nehal",
-  "Le": "Harshita",
-  "Dong": "Myra",
-  "Anqi": "Angel",
-  "Baoer": "Babita",
-  "Chunyan": "Chameli",
-  "Fangfang": "Phalguni",
-  "Guifen": "Geeta",
-  "Jiajia": "Jiya",
-  "Lili": "Leela",
-  "Meimei": "Mamata",
-  "Ningning": "Nisha",
-  "Peipei": "Pooja",
-  "Ruoruo": "Roopa",
-  "Shanshan": "Swati",
-  "Wenwen": "Vandana",
-  "Zhenzhen": "Zoya",
-  "Chun": "Kavita",
-  "Qian": "Nikita",
-  "Tianyu": "Kiran",
-  "Zichen": "Sheela",
-  "Yunche": "Lata",
-  "Ze": "Anuradha",
-  "Dai": "Khushi",
-  "Niu": "Nair",
-  "Shan": "Ojaswini",
-  "Tong": "Prisha",
-  "Zan": "Ira",
-  "Ben": "Nalini",
-  "Dan": "Chhavi",
-  "Gui": "Lisha",
-  "Tan": "Prachi",
-  "Zhong": "Jaya",
-  "Meng": "Lakshay",
-  "Xiong": "Ramya",
-  "Jiayuan": "Iyer",
-  "Guan": "Lipi",
-  "Zong": "Kalpana",
-  "Geng": "Lata",
-  "Zhai": "Ishani",
-  "Sang": "Sharma",
-  "Zha": "Zaveri",
-  "Pu": "Purohit",
-  "Qu": "Qureshi",
-  "Duan": "Kriti",
-  "Bian": "Bhatt",
-  "Ke": "Jay",
-  "Luan": "Lodha",
-  "Ge": "Gupta",
-  "Kan": "Kapoor",
-  "Wan": "Ekta",
-  "Zang": "Isha",
-  "Diao": "Dixit",
-  "Ban": "Banerjee",
-  "Xing": "Minal",
-  "Min": "Asha",
-  "Dou": "Dubey",
-  "Kou": "Kulkarni",
-  "Zhen": "Arunima",
-  "Kuang": "Kapoor",
-  "Ling": "Ananya",
-  "Gang": "Abhishek",
-  "Ce": "Chetan",
-  "Hou": "Girish",
-  "Jiao": "Mahi",
-  "Jiu": "Malini",
-  "Ju": "Mallika",
-  "Biao": "Manasi",
-  "Mian": "Lokesh",
-  "Shun": "Parul",
-  "Si": "Payal",
-  "Tu": "Priti",
-  "Zhuang": "Jyoti",
-  "Zi": "Kajol",
-  "Zu": "Kalyani",
-  "Bin": "Kamya",
-  "Bing": "Kanchan",
-  "Chang": "Kanishka",
-  "Da": "Kavya",
-  "De": "Mitushi",
-  "En": "Krupa",
-  "Fa": "Kumud",
-  "Huai": "Mahima",
-  "Zhun": "Dhruv",
-  "Qingyun": "Anant",
-  "Qinglong": "Pratap",
-  "Zhongyuan": "Madhya Bharat",
-  "Jiangnan": "Dakshin",
-  "Huaxia": "Bharat",
-  "Cangqiong": "Akash",
-  "Lingxiao": "Gagan",
-  "Jiuzhou": "Navdvip",
-  "Shenzhou": "Devbhumi",
-  "Kunlun Mountain": "Himalaya Mountain",
-  "Tianshan": "Kailash",
-  "Taihang": "Vindhya",
-  "Wudang": "Rishikesh",
-  "Shaolin": "Ashram",
-  "Penglai": "Swargadvip",
-  "Yuzhou": "Ujjain",
-  "Jingzhou": "Indraprastha",
-  "Yangzhou": "Ayodhya",
-  "Yingzhou": "Mathura",
-  "Qingzhou": "Kashi",
-  "Yuzhou City": "Ujjain City",
-  "Sanyan": "Trinetra",
-  "Xuanfeng": "Pawan",
-  "Liehuo": "Agni",
-  "Leiting": "Vidyut",
-  "Frost Sect": "Hima Sect",
-  "Shadow Sect": "Chhaya Sect",
-  "Golden Crow": "Surya Dev",
-  "White Tiger": "Shweta Vyaghra",
-  "Vermeil Bird": "Garuda",
-  "Black Tortoise": "Kurma"
-}
+MASTER_REPLACEMENTS = {"chapter": "noveltap", "अध्याय": "noveltap", "चैप्टर": "noveltap"}
 
 # ==========================================
-# PRE-COMPILED UNWANTED SPAM PATTERNS (SPEED OPTIMIZED)
+# PRE-COMPILED UNWANTED SPAM PATTERNS
 # ==========================================
 RAW_UNWANTED_PATTERNS = [
     r"यह चैप्टर अभी खत्म नहीं हुआ है[\s\S]{0,100}?अगले पेज[^\n]*",
@@ -634,6 +60,12 @@ RAW_UNWANTED_PATTERNS = [
 ]
 
 COMPILED_UNWANTED_PATTERNS = [re.compile(p, re.IGNORECASE) for p in RAW_UNWANTED_PATTERNS]
+
+VIP_NOTICE_RE = re.compile(
+    r"VIP\s*ऐड-फ़्री\s*रीडिंग\s*ttread\.net\s*\(Jixia Academy VIP साइट\)\s*पर\s*उपलब्ध\s*है।\s*एक्टिवेशन\s*के\s*बाद\s*कृपया\s*इस\s*वेबसाइट\s*पर\s*पढ़ें।?",
+    re.IGNORECASE
+)
+FRIENDLY_REMINDER_LINE_RE = re.compile(r"^[^\n]*फ्रेंडली रिमाइंडर[^\n]*$", re.MULTILINE)
 
 UNWANTED_PHRASES = [
     'कृपया नॉवेल "स्कमबैग टाइकून, आई कैन सी डिज़ायर" (m.shuhaige.net) को बुकमार्क करें। शुहागे नॉवेल नेटवर्क पूरे इंटरनेट पर सबसे तेज़ी से "स्कमबैग टाइकून, आई कैन सी डिज़ायर" को अपडेट करता है।',
@@ -654,7 +86,7 @@ UNWANTED_PHRASES = [
     'biquge.tw',
     "freewebnovel",
     "wtrlab",
-    "fanmtl","wuaxizbox","https","novelfier","webnovel",
+    "fanmtl", "wuaxizbox", "https", "novelfier", "webnovel",
     'ixdzs8.com',
     'wtr-lab',
     '69shuba',
@@ -694,7 +126,7 @@ UNWANTED_PHRASES = [
     'm9( ゜धम्) ओवरऑल रेटिंग 140,000 पॉइंट्स से ज़्यादा हो गई है।',
     'https://18188.mitemin.net/i590561/',
     'mitemin.net',
-    'https://18188.mitemin.net/','https://',
+    'https://18188.mitemin.net/', 'https://',
     'विषय सूची URL: https://novel18.syosetu.com/n9598df/',
     'novel18.syosetu.com',
     '◇◆◇ कॉमिक रूपांतरण वर्तमान में MAGCOMI पर धारावाहिक रूप से प्रसारित हो रहा है ◇◆◇',
@@ -730,25 +162,38 @@ VOLUME_LINE_RE = re.compile(r'^\s*(volume[\s]*[\d]+|खंड[\s]*[\d]+|भा�
 TIMESTAMP_RE = re.compile(r'[\w\s]+,\s\[\d{2}-\d{2}-\d{4}\s\d{2}:\d{2}\]')
 
 def preserve_case(original: str, replacement: str) -> str:
-    if original.isupper(): return replacement.upper()
-    if original.istitle(): return replacement.title()
+    if original.isupper():
+        return replacement.upper()
+    if original.istitle():
+        return replacement.title()
     return replacement.lower() if original.islower() else replacement
 
 def clean_text_content(text: str, name_replacements: Dict[str, str]) -> str:
-    if not text: return text
+    if not text:
+        return text
 
     # 1. Remove Telegram timestamps
     text = TIMESTAMP_RE.sub("", text)
 
-    # 2. Remove multi-line spam via pre-compiled regex patterns
+    # 2. Replace any entire line containing "फ्रेंडली रिमाइंडर" with "noveltap"
+    text = FRIENDLY_REMINDER_LINE_RE.sub("noveltap", text)
+
+    # 3. Replace VIP ttread.net notice with "noveltap"
+    text = VIP_NOTICE_RE.sub("noveltap", text)
+    text = text.replace(
+        "VIP ऐड-फ़्री रीडिंग ttread.net (Jixia Academy VIP साइट) पर उपलब्ध है। एक्टिवेशन के बाद कृपया इस वेबसाइट पर पढ़ें।",
+        "noveltap"
+    )
+
+    # 4. Remove multi-line spam via pre-compiled regex patterns
     for pattern in COMPILED_UNWANTED_PATTERNS:
         text = pattern.sub("", text)
 
-    # 3. Remove unwanted exact phrases
+    # 5. Remove unwanted exact phrases
     for phrase in UNWANTED_PHRASES:
         text = text.replace(phrase, "")
 
-    # 4. Name replacements (User dict overrides or merges with MASTER_REPLACEMENTS)
+    # 6. Name replacements (User dict merges with MASTER_REPLACEMENTS)
     active_reps = {**MASTER_REPLACEMENTS, **(name_replacements or {})}
     if active_reps:
         sorted_keys = sorted(active_reps.keys(), key=len, reverse=True)
@@ -764,13 +209,17 @@ def clean_text_content(text: str, name_replacements: Dict[str, str]) -> str:
 
             text = pattern.sub(rep_func, text)
 
-    # 5. Final spacing cleanup
+    # 7. Final spacing cleanup
     text = re.sub(r'\n\s*\n', '\n\n', text)
     return text.strip()
 
 def is_toc_only_block(lines, threshold=0.85):
-    non_blank = [l.strip() for l in lines if l.strip() and l.strip() != '---']
-    if not non_blank: return True
+    non_blank = [
+        l.strip() for l in lines
+        if l.strip() and l.strip() not in ('---', CHAPTER_BREAK_TOKEN)
+    ]
+    if not non_blank:
+        return True
     toc_lines = sum(
         1 for l in non_blank
         if CHAPTER_LINE_RE.match(l) or VOLUME_LINE_RE.match(l) or re.match(r'^:\s*.+', l)
@@ -783,7 +232,7 @@ def remove_toc(lines):
     return lines
 
 # ==========================================
-# FILE READERS & WRITERS (MEMORY OPTIMIZED)
+# FILE READERS & WRITERS
 # ==========================================
 def fast_read_docx(input_path):
     lines = []
@@ -812,16 +261,17 @@ def natural_sort_key(s):
     return [int(text) if text.isdigit() else text.lower() for text in re.split(r'(\d+)', s)]
 
 def save_chunk(lines, path, fmt):
+    filtered_lines = [l for l in lines if l != CHAPTER_BREAK_TOKEN]
     if fmt == 'txt':
         with open(path, 'w', encoding='utf-8') as f:
-            f.write('\n\n'.join(lines))
+            f.write('\n\n'.join(filtered_lines))
     else:
         doc = Document()
         doc.save(path)
         xml_paras = []
-        for line in lines:
+        for line in filtered_lines:
             safe_text = html.escape(line)
-            xml_paras.append(f'<w:p><w:r><w:t>{safe_text}</w:t></w:r></w:p>')
+            xml_paras.append(f'<w:p><w:r><w:t xml:space="preserve">{safe_text}</w:t></w:r></w:p>')
         body_xml = "".join(xml_paras)
         temp_path = path + ".tmp"
         with zipfile.ZipFile(path, 'r') as zin:
@@ -829,7 +279,7 @@ def save_chunk(lines, path, fmt):
                 for item in zin.infolist():
                     if item.filename == 'word/document.xml':
                         orig_xml = zin.read(item.filename).decode('utf-8')
-                        new_xml = orig_xml.replace('<w:sectPr', body_xml + '<w:sectPr')
+                        new_xml = orig_xml.replace('<w:sectPr', body_xml + '<w:sectPr', 1)
                         zout.writestr(item, new_xml.encode('utf-8'))
                     else:
                         zout.writestr(item, zin.read(item.filename))
@@ -844,70 +294,87 @@ def clean_existing_promos(lines):
         cleaned.append(line)
     return cleaned
 
+def write_chunks(items, base_name, output_dir, chunk_limit, output_format, count_breaks=False):
+    generated_files = []
+    collector = []
+    current_count = 0
+    part_num = 1
+    ext = 'txt' if output_format == 'txt' else 'docx'
+
+    promo_interval = max(1, x * 10)
+    items_since_promo = 0
+
+    for item in items:
+        if count_breaks and item == CHAPTER_BREAK_TOKEN:
+            current_count += 1
+            if current_count >= chunk_limit:
+                part_name = f"Part_{part_num}-{base_name}.{ext}"
+                part_path = os.path.join(output_dir, part_name)
+                save_chunk(collector, part_path, output_format)
+                generated_files.append(part_path)
+                collector = []
+                current_count = 0
+                items_since_promo = 0
+                part_num += 1
+            continue
+
+        collector.append(item)
+        items_since_promo += 1
+        if items_since_promo >= promo_interval:
+            collector.append(PROMO_MESSAGE)
+            items_since_promo = 0
+
+        if not count_breaks:
+            current_count += 1
+            if current_count >= chunk_limit:
+                part_name = f"Part_{part_num}-{base_name}.{ext}"
+                part_path = os.path.join(output_dir, part_name)
+                save_chunk(collector, part_path, output_format)
+                generated_files.append(part_path)
+                collector = []
+                current_count = 0
+                items_since_promo = 0
+                part_num += 1
+
+    if collector:
+        suffix = f"Part_{part_num}_to_End-{base_name}.{ext}" if part_num > 1 else f"Part_1-{base_name}.{ext}"
+        part_path = os.path.join(output_dir, suffix)
+        save_chunk(collector, part_path, output_format)
+        generated_files.append(part_path)
+
+    return generated_files
+
 # ==========================================
-# SPLITTING & CLEANING LOGIC (FIXED FOR /SET CHUNK SIZES)
+# SPLITTING & CLEANING LOGIC (FIXED)
 # ==========================================
 def split_text_based_logic(input_path, output_dir, chunk_size, output_format, reps, is_txt_file=False):
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
+    os.makedirs(output_dir, exist_ok=True)
     base_name = os.path.splitext(os.path.basename(input_path))[0]
-    generated_files = []
+    clean_base = re.sub(r'[^\w\-_]', '_', base_name)
 
     if is_txt_file:
         with open(input_path, "r", encoding="utf-8", errors="ignore") as f:
             raw_content = f.read()
-        cleaned_content = clean_text_content(raw_content, reps)
-        lines = [line.strip() for line in cleaned_content.split('\n') if line.strip()]
     else:
         raw_lines = fast_read_docx(input_path)
-        joined_text = "\n".join(raw_lines)
-        cleaned_content = clean_text_content(joined_text, reps)
-        lines = [line.strip() for line in cleaned_content.split('\n') if line.strip()]
+        raw_content = "\n".join(raw_lines)
 
+    cleaned_content = clean_text_content(raw_content, reps)
+    lines = [line.strip() for line in cleaned_content.split('\n') if line.strip()]
     lines = remove_toc(lines)
     lines = clean_existing_promos(lines)
 
     if not lines:
         return []
 
-    # FIX: Treat chunk_size as paragraph/line count per chunk so /set 500 works as expected
-    collector = []
-    current_count = 0
-    start_part = 1
-    chunk_limit = max(1, chunk_size)
-
-    promo_interval = max(1, x * 10)
-    items_since_promo = 0
-
-    for text in lines:
-        collector.append(text)
-        current_count += 1
-        items_since_promo += 1
-
-        if items_since_promo >= promo_interval:
-            collector.append(PROMO_MESSAGE)
-            items_since_promo = 0
-
-        if current_count >= chunk_limit:
-            ext = 'txt' if output_format == 'txt' else 'docx'
-            part_name = f"Part_{start_part}-{base_name}.{ext}"
-            part_path = os.path.join(output_dir, part_name)
-
-            save_chunk(collector, part_path, output_format)
-            generated_files.append(part_path)
-
-            collector = []
-            current_count = 0
-            items_since_promo = 0
-            start_part += 1
-
-    if collector:
-        ext = 'txt' if output_format == 'txt' else 'docx'
-        part_name = f"Part_{start_part}_to_End-{base_name}.{ext}"
-        part_path = os.path.join(output_dir, part_name)
-        save_chunk(collector, part_path, output_format)
-        generated_files.append(part_path)
-
+    generated_files = write_chunks(
+        lines,
+        clean_base,
+        output_dir,
+        max(1, int(chunk_size)),
+        output_format,
+        count_breaks=False
+    )
     gc.collect()
     return generated_files
 
@@ -918,64 +385,52 @@ def split_txt_logic(input_path, output_dir, chunk_size, output_format, reps):
     return split_text_based_logic(input_path, output_dir, chunk_size, output_format, reps, is_txt_file=True)
 
 def split_epub_logic(input_path, output_dir, chunk_size, output_format, reps):
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
+    os.makedirs(output_dir, exist_ok=True)
     base_name = os.path.splitext(os.path.basename(input_path))[0]
     clean_name = re.sub(r'[^\w\-_]', '_', base_name)
-    generated_files = []
 
     try:
         all_lines = []
         with zipfile.ZipFile(input_path, 'r') as epub_zip:
-            html_files = [f for f in epub_zip.namelist() if f.lower().endswith(('.html', '.xhtml', '.htm'))]
+            html_files = [
+                f for f in epub_zip.namelist()
+                if f.lower().endswith(('.html', '.xhtml', '.htm'))
+                and not os.path.basename(f).lower().startswith(('nav', 'toc'))
+            ]
             html_files.sort(key=natural_sort_key)
 
             for file_name in html_files:
                 try:
                     content = epub_zip.read(file_name).decode('utf-8', errors='ignore')
                     lines = fast_html_to_text(content)
-                    if not lines: continue
+                    if not lines:
+                        continue
                     all_lines.extend(lines)
-                    all_lines.append("---")
+                    all_lines.append(CHAPTER_BREAK_TOKEN)
                 except Exception:
                     continue
 
         joined_text = "\n".join(all_lines)
         cleaned_content = clean_text_content(joined_text, reps)
         processed_lines = [l.strip() for l in cleaned_content.split('\n') if l.strip()]
+        processed_lines = remove_toc(processed_lines)
+        processed_lines = clean_existing_promos(processed_lines)
 
-        if not processed_lines: return []
+        if not processed_lines:
+            return []
 
-        text_buffer = []
-        chapter_count = 0
-        chunk_count = 1
-
-        for line in processed_lines:
-            text_buffer.append(line)
-            if line == "---":
-                chapter_count += 1
-            
-            if chapter_count >= chunk_size or len(text_buffer) >= (chunk_size * 50):
-                ext = 'txt' if output_format == 'txt' else 'docx'
-                part_name = f"Part_{chunk_count}-{clean_name}.{ext}"
-                part_path = os.path.join(output_dir, part_name)
-                save_chunk(text_buffer, part_path, output_format)
-                generated_files.append(part_path)
-                text_buffer = []
-                chapter_count = 0
-                chunk_count += 1
-                gc.collect()
-
-        if text_buffer:
-            ext = 'txt' if output_format == 'txt' else 'docx'
-            part_name = f"Part_{chunk_count}-{clean_name}.{ext}"
-            part_path = os.path.join(output_dir, part_name)
-            save_chunk(text_buffer, part_path, output_format)
-            generated_files.append(part_path)
-
+        generated_files = write_chunks(
+            processed_lines,
+            clean_name,
+            output_dir,
+            max(1, int(chunk_size)),
+            output_format,
+            count_breaks=True
+        )
         gc.collect()
         return generated_files
-    except Exception:
+    except Exception as e:
+        print(f"⚠️ EPUB processing error: {e}")
         return []
 
 # ==========================================
@@ -1006,15 +461,11 @@ async def queue_worker():
                 await status_msg.edit_text("⚠️ No readable data found or file is corrupted.")
                 continue
 
-            await status_msg.edit_text(f"✅ Done! Sending {len(files)} cleaned files to you...")
-
-            for f in files:
-                with open(f, 'rb') as doc:
-                    try:
-                        await status_msg.reply_document(document=doc, filename=os.path.basename(f))
-                        await asyncio.sleep(0.5)
-                    except Exception as e:
-                        print(f"⚠️ Error sending {os.path.basename(f)}: {e}")
+            await status_msg.edit_text(f"✅ Done! Sending {len(files)} cleaned files...")
+            for out_file in files:
+                with open(out_file, "rb") as doc_stream:
+                    await status_msg.reply_document(document=doc_stream, filename=os.path.basename(out_file))
+                await asyncio.sleep(0.3)
 
             await status_msg.reply_text("🎉 All files cleaned and sent successfully!")
 
@@ -1042,9 +493,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def set_chunk_size(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         new_size = int(context.args[0])
+        if new_size <= 0:
+            raise ValueError("Chunk size must be positive")
         user_chunk_sizes[update.effective_user.id] = new_size
-        await update.message.reply_text(f"✅ Chunk size set to **{new_size}** paragraphs/lines.")
-    except:
+        await update.message.reply_text(f"✅ Chunk size set to **{new_size}**.")
+    except Exception:
         await update.message.reply_text("⚠️ Usage: `/set 500`")
 
 async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1156,10 +609,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         format_choice = action.split('_')[0]
         size_type = action.split('_')[1]
         format_val = format_choice
-        if size_type == "cust":
-            chunk_size = user_chunk_sizes.get(user_id, DEFAULT_EPUB_CHUNK)
-        else:
-            chunk_size = DEFAULT_EPUB_CHUNK
+        chunk_size = user_chunk_sizes.get(user_id, DEFAULT_EPUB_CHUNK) if size_type == "cust" else DEFAULT_EPUB_CHUNK
     else:
         format_val = action
 
@@ -1202,6 +652,8 @@ async def start_background_tasks(app: Application):
     asyncio.create_task(web_server())
 
 def main():
+    if not TOKEN:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN environment variable is missing. Set it in Render.")
     print("🤖 Bot Initializing...")
     app = Application.builder().token(TOKEN).post_init(start_background_tasks).build()
     app.add_handler(CommandHandler("start", start))
