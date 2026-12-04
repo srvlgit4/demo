@@ -8,6 +8,7 @@ import gc
 import ast
 import json
 import tempfile
+import unicodedata
 import xml.etree.ElementTree as ET
 from typing import Dict
 from aiohttp import web
@@ -19,13 +20,14 @@ from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQu
 # CONFIGURATION
 # ==========================================
 PORT = int(os.environ.get("PORT", 8080))
-TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "9110472039:AAFkEYZpMZmknuGec5uhSTFExfKs1fOznfo")
 
 DEFAULT_DOCX_CHUNK = 500
 DEFAULT_EPUB_CHUNK = 1000
 WORDS_PER_PAGE = 500
 x = 25
 document_queue = None
+web_runner = None
 
 CHAPTER_BREAK_TOKEN = "<<<NOVELTAP_CHAPTER_BREAK>>>"
 
@@ -61,11 +63,17 @@ RAW_UNWANTED_PATTERNS = [
 
 COMPILED_UNWANTED_PATTERNS = [re.compile(p, re.IGNORECASE) for p in RAW_UNWANTED_PATTERNS]
 
+# Matches "VIP ऐड-फ़्री रीडिंग ..." across spacing/hyphen/site variations and replaces with "noveltap"
 VIP_NOTICE_RE = re.compile(
-    r"VIP\s*ऐड-फ़्री\s*रीडिंग\s*ttread\.net\s*\(Jixia Academy VIP साइट\)\s*पर\s*उपलब्ध\s*है।\s*एक्टिवेशन\s*के\s*बाद\s*कृपया\s*इस\s*वेबसाइट\s*पर\s*पढ़ें।?",
+    r"VIP[\s\-–—]*ऐड[\s\-–—]*फ[़]?्री[\s\-–—]*रीडिंग[^\n]*",
     re.IGNORECASE
 )
-FRIENDLY_REMINDER_LINE_RE = re.compile(r"^[^\n]*फ्रेंडली रिमाइंडर[^\n]*$", re.MULTILINE)
+
+# Replaces any entire line containing "फ्रेंडली रिमाइंडर" with "noveltap"
+FRIENDLY_REMINDER_LINE_RE = re.compile(r"^[^\n]*फ्रेंडली\s*रिमाइंडर[^\n]*$", re.MULTILINE)
+
+ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\ufeff]")
+NBSP_RE = re.compile(r"\xa0+")
 
 UNWANTED_PHRASES = [
     'कृपया नॉवेल "स्कमबैग टाइकून, आई कैन सी डिज़ायर" (m.shuhaige.net) को बुकमार्क करें। शुहागे नॉवेल नेटवर्क पूरे इंटरनेट पर सबसे तेज़ी से "स्कमबैग टाइकून, आई कैन सी डिज़ायर" को अपडेट करता है।',
@@ -86,11 +94,10 @@ UNWANTED_PHRASES = [
     'biquge.tw',
     "freewebnovel",
     "wtrlab",
-    "fanmtl", "wuaxizbox", "https", "novelfier", "webnovel",
+    "fanmtl", "wuaxizbox", "novelfier", "webnovel",
     'ixdzs8.com',
     'wtr-lab',
     '69shuba',
-    'webnovel',
     'www.uukanshu.com',
     'अगर आपको कोई गलती मिले (टूटे हुए लिंक, नॉन-STANDARd कंटेंट, वगैरह), तो कृपया हमें बताएं < रिपोर्ट चैप्टर > ताकि हम इसे जल्द से जल्द ठीक कर सकें।',
     '(इसके बाद एक और चैप्टर आएगा)',
@@ -98,19 +105,13 @@ UNWANTED_PHRASES = [
     'फैंटेसी: द सिस्टम ऑटोमैटिकली लेवल्स अप एट द START',
     'फैंटेसी: द सिस्टम स्टार्ट्स WITH ऑटोमैटिक एंड फ्रेंज़ीड लेवलिंग अप',
     'फैंटेसी: सिस्टम शुरू में अपने आप लेवल अप करता है',
-    'देखने के लिए क्लिक करें',
     'अनुवादक: एटलस स्टूडियो संपादक: एटलस स्टूडियो',
-    'अनुवादक',
     'एटलस स्टूडियो',
-    'संपादक',
-    '(1/2)',
-    '(2/2)',
-    '(1/1)',
     'कुछ कारणों से आज अचानक बड़ी संख्या में उपयोगकर्ता इस साइट पर जाने के लिए वेब पेज नहीं खोल पा रहे हैं। कृपया घर का रास्ता खोजने के लिए इस साइट का डोमेन नाम www.wuxiaspot.com (साहित्य का पहला अक्षर + org dot com, wuxiaspot.com) याद रखने के लिए बुक करें दोस्तों!',
     'यदि आप शहरी सुदृढ़ीकरण प्रणाली के पूरे क्षेत्र पर हावी होना चाहते हैं, तो कृपया एकत्र करें: (www.wuxiaspot.com) शहरी सुदृढ़ीकरण प्रणाली में साहित्य का सबसे तेज़ अद्यतन।',
     'किसी कारण से, आज अचानक बड़ी संख्या में उपयोगकर्ता इस साइट पर जाने के लिए वेब पेज नहीं खोल सकते हैं। कृपया घर का रास्ता खोजने के लिए डोमेन नाम www.wuxiaspot.com (साहित्य का पहला अक्षर + ऑर्ग पॉइंट कॉम, wuxiaspot.com) याद रखने के लिए दोस्तों को बुक करें!',
     'TL:', 'TL Note:', 'Translator:', 'Editor:', 'Novelfull',
-    'Read on Webnovel', 'www.webnovel.com', '---', "***", "...",
+    'Read on Webnovel', 'www.webnovel.com',
     'यदि यह पुस्तक आपके अधिकारों का उल्लंघन करती है, तो कृपया लेखक की कॉपीराइट शिकायत के त्वरित समाधान के लिए क्लिक करें।',
     'अगर यह किताब आपके अधिकारों का उल्लंघन करती है, तो कृपया लेखक की कॉपीराइट शिकायत फास्ट ट्रैक तक पहुंचने के लिए क्लिक करें।',
     'https://18188.mitemin.net/i573778/',
@@ -126,18 +127,15 @@ UNWANTED_PHRASES = [
     'm9( ゜धम्) ओवरऑल रेटिंग 140,000 पॉइंट्स से ज़्यादा हो गई है।',
     'https://18188.mitemin.net/i590561/',
     'mitemin.net',
-    'https://18188.mitemin.net/', 'https://',
     'विषय सूची URL: https://novel18.syosetu.com/n9598df/',
     'novel18.syosetu.com',
     '◇◆◇ कॉमिक रूपांतरण वर्तमान में MAGCOMI पर धारावाहिक रूप से प्रसारित हो रहा है ◇◆◇',
     'कॉमिक रूपांतरण वर्तमान में MAGCOMI पर धारावाहिक रूप से प्रसारित हो रहा है',
     'MAGCOMI',
     'http://www.shuhaoxs.com/book/thxghp.html',
-    'पर क्लिक करें',
     'http://www.shuhaoxs.com/list-27/ पर जाएं!',
     'चार्मेंडर ने भी नए सदस्यों का स्वागत किया। फैनफिक्शन और डेरिवेटिव काम पसंद हैं? और जानने के लिए ',
     'xiaoyaoshuwu',
-    '.com',
     'yunlixs',
     'Shuhaige Novel Network पूरे इंटरनेट पर सबसे तेज़ी से',
     '52shuku ',
@@ -148,7 +146,6 @@ UNWANTED_PHRASES = [
     '220book.com',
     'URL: https://novel18.syosetu.com/n0922io/',
     'URL: https://novel18.syosetu.com/',
-    'novel18.syosetu.com',
     'sosoxsw.net',
     'xszj520.com',
     'http://www.shuhaoxs.com/book/'
@@ -161,6 +158,12 @@ CHAPTER_LINE_RE = re.compile(r'^\s*(chapter[\s\-:]*[\d]+|अध्याय[\s]*
 VOLUME_LINE_RE = re.compile(r'^\s*(volume[\s]*[\d]+|खंड[\s]*[\d]+|भाग[\s]*[\d]+|part[\s]*[\d]+)', re.IGNORECASE)
 TIMESTAMP_RE = re.compile(r'[\w\s]+,\s\[\d{2}-\d{2}-\d{4}\s\d{2}:\d{2}\]')
 
+def normalize_hindi_text(text: str) -> str:
+    text = unicodedata.normalize("NFC", text)
+    text = ZERO_WIDTH_RE.sub("", text)
+    text = NBSP_RE.sub(" ", text)
+    return text
+
 def preserve_case(original: str, replacement: str) -> str:
     if original.isupper():
         return replacement.upper()
@@ -172,18 +175,16 @@ def clean_text_content(text: str, name_replacements: Dict[str, str]) -> str:
     if not text:
         return text
 
+    text = normalize_hindi_text(text)
+
     # 1. Remove Telegram timestamps
     text = TIMESTAMP_RE.sub("", text)
 
-    # 2. Replace any entire line containing "फ्रेंडली रिमाइंडर" with "noveltap"
-    text = FRIENDLY_REMINDER_LINE_RE.sub("noveltap", text)
-
-    # 3. Replace VIP ttread.net notice with "noveltap"
+    # 2. Replace VIP ad-free reading notice with "noveltap"
     text = VIP_NOTICE_RE.sub("noveltap", text)
-    text = text.replace(
-        "VIP ऐड-फ़्री रीडिंग ttread.net (Jixia Academy VIP साइट) पर उपलब्ध है। एक्टिवेशन के बाद कृपया इस वेबसाइट पर पढ़ें।",
-        "noveltap"
-    )
+
+    # 3. Replace any entire line containing "फ्रेंडली रिमाइंडर" with "noveltap"
+    text = FRIENDLY_REMINDER_LINE_RE.sub("noveltap", text)
 
     # 4. Remove multi-line spam via pre-compiled regex patterns
     for pattern in COMPILED_UNWANTED_PATTERNS:
@@ -191,7 +192,8 @@ def clean_text_content(text: str, name_replacements: Dict[str, str]) -> str:
 
     # 5. Remove unwanted exact phrases
     for phrase in UNWANTED_PHRASES:
-        text = text.replace(phrase, "")
+        norm_phrase = normalize_hindi_text(phrase)
+        text = text.replace(phrase, "").replace(norm_phrase, "")
 
     # 6. Name replacements (User dict merges with MASTER_REPLACEMENTS)
     active_reps = {**MASTER_REPLACEMENTS, **(name_replacements or {})}
@@ -298,6 +300,7 @@ def write_chunks(items, base_name, output_dir, chunk_limit, output_format, count
     generated_files = []
     collector = []
     current_count = 0
+    has_items_in_chapter = False
     part_num = 1
     ext = 'txt' if output_format == 'txt' else 'docx'
 
@@ -306,7 +309,10 @@ def write_chunks(items, base_name, output_dir, chunk_limit, output_format, count
 
     for item in items:
         if count_breaks and item == CHAPTER_BREAK_TOKEN:
+            if not has_items_in_chapter:
+                continue
             current_count += 1
+            has_items_in_chapter = False
             if current_count >= chunk_limit:
                 part_name = f"Part_{part_num}-{base_name}.{ext}"
                 part_path = os.path.join(output_dir, part_name)
@@ -319,6 +325,7 @@ def write_chunks(items, base_name, output_dir, chunk_limit, output_format, count
             continue
 
         collector.append(item)
+        has_items_in_chapter = True
         items_since_promo += 1
         if items_since_promo >= promo_interval:
             collector.append(PROMO_MESSAGE)
@@ -345,7 +352,7 @@ def write_chunks(items, base_name, output_dir, chunk_limit, output_format, count
     return generated_files
 
 # ==========================================
-# SPLITTING & CLEANING LOGIC (FIXED)
+# SPLITTING & CLEANING LOGIC
 # ==========================================
 def split_text_based_logic(input_path, output_dir, chunk_size, output_format, reps, is_txt_file=False):
     os.makedirs(output_dir, exist_ok=True)
@@ -634,13 +641,21 @@ async def handle_ping(request):
     return web.Response(text="Bot is running successfully!")
 
 async def web_server():
+    global web_runner
     app_web = web.Application()
-    app_web.router.add_get("/", handle_ping)
-    runner = web.AppRunner(app_web)
-    await runner.setup()
-    site = web.TCPSite(runner, "0.0.0.0", PORT)
+    app_web.router.add_route("GET", "/", handle_ping)
+    app_web.router.add_route("HEAD", "/", handle_ping)
+    web_runner = web.AppRunner(app_web)
+    await web_runner.setup()
+    site = web.TCPSite(web_runner, "0.0.0.0", PORT)
     await site.start()
     print(f"🌐 Web health check server started on port {PORT}")
+
+async def shutdown_tasks(app: Application):
+    global web_runner
+    if web_runner is not None:
+        await web_runner.cleanup()
+        web_runner = None
 
 # ==========================================
 # MAIN RUNNER
@@ -655,7 +670,13 @@ def main():
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN environment variable is missing. Set it in Render.")
     print("🤖 Bot Initializing...")
-    app = Application.builder().token(TOKEN).post_init(start_background_tasks).build()
+    app = (
+        Application.builder()
+        .token(TOKEN)
+        .post_init(start_background_tasks)
+        .post_shutdown(shutdown_tasks)
+        .build()
+    )
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("set", set_chunk_size))
     app.add_handler(MessageHandler(filters.Document.ALL, handle_document))
